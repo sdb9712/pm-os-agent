@@ -28,6 +28,7 @@ from __future__ import annotations
 
 import json
 import os
+import re
 import sys
 from pathlib import Path
 
@@ -50,6 +51,14 @@ MAX_ITERATIONS = int(os.environ.get("CORTEX_MAX_ITERATIONS", "8"))
 MAX_REVISIONS = int(os.environ.get("CORTEX_MAX_REVISIONS", "2"))
 COST_CAP_USD = float(os.environ.get("CORTEX_COST_CAP_USD", "0.50"))
 MAX_QUEUE_ITEMS = int(os.environ.get("CORTEX_MAX_QUEUE_ITEMS", "10"))
+# Stuck conditions (Loop Spec §3): a connector that doesn't respond is retried up
+# to this many attempts; the same tool returning an error this many times in a
+# row means Cortex is stuck. Both halt the run instead of looping.
+CONNECTOR_ATTEMPTS = int(os.environ.get("CORTEX_CONNECTOR_ATTEMPTS", "3"))
+MAX_STEP_FAILURES = int(os.environ.get("CORTEX_MAX_STEP_FAILURES", "3"))
+# Demo switch: name a tool (e.g. get_activity) to make it fail as if its connector
+# were down, so you can watch the "connector didn't respond" stuck exit fire.
+SIMULATE_OUTAGE = os.environ.get("CORTEX_SIMULATE_OUTAGE", "").strip()
 # Rough $ per 1M tokens for your chosen model, set to match its pricing.
 PRICE_IN = float(os.environ.get("CORTEX_PRICE_IN_PER_M", "2.00"))
 PRICE_OUT = float(os.environ.get("CORTEX_PRICE_OUT_PER_M", "10.00"))
@@ -140,6 +149,9 @@ def emit_deliverable(which: str, draft: str, *, accepted: bool,
             f"<!-- {reason} -->\n\n{draft.rstrip()}\n", encoding="utf-8")
         print(f"\nSaved draft -> {out.relative_to(Path(__file__).parent)}  "
               f"(for your review, nothing was posted)")
+        # Loop Spec §2: the PM gets a link to the file. Slack isn't wired yet, so
+        # the "message" is simulated here; it is a private link, not a post.
+        print(f"Link for PM (simulated Slack DM): {out.resolve().as_uri()}")
 
 
 def run(which: str = "happy") -> None:
@@ -160,6 +172,13 @@ def run(which: str = "happy") -> None:
     source_log: list[str] = [task["body"]]
     revisions = 0
     last_draft = ""
+    fail_streak: dict[str, int] = {}  # consecutive errors per tool (stuck check)
+
+    def halt_stuck(reason: str) -> None:
+        banner(f"STUCK, {reason}. Halting, logging, and handing the PM the last "
+               f"draft. Run cost ≈ ${bounds.cost:.4f}")
+        emit_deliverable(which, last_draft, accepted=False,
+                         reason=f"stuck: {reason}", cost=bounds.cost)
 
     for step in range(1, MAX_ITERATIONS + 1):
         if bounds.over_cap():
@@ -190,13 +209,39 @@ def run(which: str = "happy") -> None:
             results = []
             for call in tool_calls:
                 fn, args = call.name, dict(call.input or {})
-                if fn in tools.TOOLS:
-                    result = tools.TOOLS[fn](**args)
-                else:
-                    result = {"error": f"unknown tool '{fn}'"}
-                source_log.append(f"{fn}({args}) -> {json.dumps(result)}")
                 print(f"\n[step {step}] TOOL {fn}({args})")
+                result = None
+                if fn not in tools.TOOLS:
+                    result = {"error": f"unknown tool '{fn}'"}
+                else:
+                    # Stuck condition 1: retry a connector that doesn't respond.
+                    for attempt in range(1, CONNECTOR_ATTEMPTS + 1):
+                        try:
+                            if fn == SIMULATE_OUTAGE:
+                                raise ConnectionError("simulated outage "
+                                                      "(CORTEX_SIMULATE_OUTAGE)")
+                            result = tools.TOOLS[fn](**args)
+                            break
+                        except TypeError as exc:  # bad arguments, not an outage
+                            result = {"error": "bad_arguments", "detail": str(exc)}
+                            break
+                        except Exception as exc:  # connector didn't respond
+                            print(f"          !! {fn} attempt {attempt}/"
+                                  f"{CONNECTOR_ATTEMPTS} failed: {exc}")
+                    if result is None:
+                        halt_stuck(f"connector '{fn}' did not respond after "
+                                   f"{CONNECTOR_ATTEMPTS} attempts")
+                        return
+                source_log.append(f"{fn}({args}) -> {json.dumps(result)}")
                 print(f"          -> {json.dumps(result)[:300]}")
+                # Stuck condition 2: the same step failing N times in a row.
+                if isinstance(result, dict) and "error" in result:
+                    fail_streak[fn] = fail_streak.get(fn, 0) + 1
+                    if fail_streak[fn] >= MAX_STEP_FAILURES:
+                        halt_stuck(f"'{fn}' failed {fail_streak[fn]} times in a row")
+                        return
+                else:
+                    fail_streak[fn] = 0
                 results.append({"type": "tool_result", "tool_use_id": call.id,
                                 "content": json.dumps(result)})
             messages.append({"role": "user", "content": results})
@@ -216,6 +261,17 @@ def run(which: str = "happy") -> None:
                         + verdict["_usage"]["completion"] * PRICE_OUT) / 1_000_000
         print(json.dumps({k: v for k, v in verdict.items() if k != "_usage"}, indent=2))
 
+        is_escalation = re.match(r"[\s*#>_]*ESCALATE\b", proposed) is not None
+        if verdict["verdict"] == "pass" and is_escalation:
+            # Loop Spec §3 escalate: a HITL checkpoint, NOT a success. The draft
+            # is held with the reason on top and waits for the PM's decision.
+            first_line = proposed.strip().splitlines()[0].strip("*# ")
+            banner(f"ESCALATED, HITL checkpoint. Draft held for the PM's decision, "
+                   f"not marked done. Run cost ≈ ${bounds.cost:.4f}")
+            emit_deliverable(which, proposed, accepted=False,
+                             reason=first_line, cost=bounds.cost)
+            return
+
         if verdict["verdict"] == "pass":
             banner(f"HITL CHECKPOINT, status update + any proposed stories queued for "
                    f"your review. Nothing posted, no commitments made. "
@@ -225,11 +281,10 @@ def run(which: str = "happy") -> None:
             return
 
         if revisions >= MAX_REVISIONS:
-            reason = f"validator rejected {MAX_REVISIONS}x (revision cap)"
-            banner(f"REVISION CAP hit ({MAX_REVISIONS}). Escalating to a human "
-                   f"instead of looping. Run cost ≈ ${bounds.cost:.4f}")
-            emit_deliverable(which, last_draft, accepted=False,
-                             reason=reason, cost=bounds.cost)
+            # Stuck condition 2 for the drafting step: the critic rejected the
+            # draft MAX_REVISIONS + 1 times in a row (3 with the default of 2).
+            halt_stuck(f"critic rejected the draft {revisions + 1} times in a row "
+                       f"(revision cap {MAX_REVISIONS})")
             return
 
         revisions += 1
