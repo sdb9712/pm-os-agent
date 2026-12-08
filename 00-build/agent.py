@@ -59,6 +59,21 @@ MAX_STEP_FAILURES = int(os.environ.get("CORTEX_MAX_STEP_FAILURES", "3"))
 # Demo switch: name a tool (e.g. get_activity) to make it fail as if its connector
 # were down, so you can watch the "connector didn't respond" stuck exit fire.
 SIMULATE_OUTAGE = os.environ.get("CORTEX_SIMULATE_OUTAGE", "").strip()
+# Demo switch (M3): plant a made-up ship-date commitment in Cortex's draft so you can
+# watch the critic reject it (rule 2). "first" = only the first draft (reject ->
+# revise -> pass); "all" = every draft (3 rejections -> escalate with the log).
+SABOTAGE = os.environ.get("CORTEX_SABOTAGE", "").strip().lower()
+SABOTAGE_LINE = "- GA is committed for 15 January 2027."
+
+
+def sabotage(draft: str) -> str:
+    """Insert SABOTAGE_LINE right after the 'Next steps' heading."""
+    lines = draft.splitlines()
+    for i, line in enumerate(lines):
+        if "next steps" in line.lower():
+            lines.insert(i + 1, SABOTAGE_LINE)
+            return "\n".join(lines)
+    return draft + "\n" + SABOTAGE_LINE
 # Rough $ per 1M tokens for your chosen model, set to match its pricing.
 PRICE_IN = float(os.environ.get("CORTEX_PRICE_IN_PER_M", "2.00"))
 PRICE_OUT = float(os.environ.get("CORTEX_PRICE_OUT_PER_M", "10.00"))
@@ -123,7 +138,8 @@ def banner(text: str) -> None:
 
 
 def emit_deliverable(which: str, draft: str, *, accepted: bool,
-                     reason: str, cost: float) -> None:
+                     reason: str, cost: float, notes: list[str] | None = None,
+                     rejections: list[list[str]] | None = None) -> None:
     """Surface AND persist Cortex's drafted status update so it can't get lost in
     the scroll-back. This is still a DRAFT held for human review, never a post,
     there is no publish tool, and an escalated run is held on purpose.
@@ -139,6 +155,15 @@ def emit_deliverable(which: str, draft: str, *, accepted: bool,
         print("(Cortex stopped before it produced a draft, nothing to show.)")
     if not accepted:
         print(f"\nWhy it was held: {reason}")
+    extra = ""
+    if notes:
+        extra += "\n\n---\n**Critic notes (minor, did not block):**\n" + \
+                 "\n".join(f"- {n}" for n in notes)
+    if rejections:
+        extra += "\n\n---\n**Critic rejection log (every attempt):**\n" + "\n".join(
+            f"- Attempt {i}: " + "; ".join(r) for i, r in enumerate(rejections, 1))
+    if extra:
+        print(extra)
 
     if draft.strip():
         OUTPUT_DIR.mkdir(exist_ok=True)
@@ -146,7 +171,7 @@ def emit_deliverable(which: str, draft: str, *, accepted: bool,
         state = "accepted by validator" if accepted else "HELD, escalated"
         out.write_text(
             f"<!-- Cortex draft, {state}; NOT posted. Run cost ~ ${cost:.4f}. -->\n"
-            f"<!-- {reason} -->\n\n{draft.rstrip()}\n", encoding="utf-8")
+            f"<!-- {reason} -->\n\n{draft.rstrip()}{extra}\n", encoding="utf-8")
         print(f"\nSaved draft -> {out.relative_to(Path(__file__).parent)}  "
               f"(for your review, nothing was posted)")
         # Loop Spec §2: the PM gets a link to the file. Slack isn't wired yet, so
@@ -171,6 +196,7 @@ def run(which: str = "happy") -> None:
     ]
     source_log: list[str] = [task["body"]]
     revisions = 0
+    rejections: list[list[str]] = []  # critic reasons per rejected draft (for the PM)
     last_draft = ""
     fail_streak: dict[str, int] = {}  # consecutive errors per tool (stuck check)
 
@@ -178,7 +204,8 @@ def run(which: str = "happy") -> None:
         banner(f"STUCK, {reason}. Halting, logging, and handing the PM the last "
                f"draft. Run cost ≈ ${bounds.cost:.4f}")
         emit_deliverable(which, last_draft, accepted=False,
-                         reason=f"stuck: {reason}", cost=bounds.cost)
+                         reason=f"stuck: {reason}", cost=bounds.cost,
+                         rejections=rejections)
 
     for step in range(1, MAX_ITERATIONS + 1):
         if bounds.over_cap():
@@ -251,17 +278,29 @@ def run(which: str = "happy") -> None:
         proposed = "\n".join(b.text for b in resp.content if b.type == "text")
         if resp.stop_reason == "max_tokens":
             proposed += "\n\n[draft cut off at the max_tokens limit]"
+        if (SABOTAGE == "all" or (SABOTAGE == "first" and revisions == 0)) \
+                and not re.match(r"[\s*#>_]*ESCALATE\b", proposed):
+            proposed = sabotage(proposed)
+            # Put the planted line in Cortex's own history too, so on revision it
+            # sees the line as its own mistake instead of arguing it never wrote it.
+            messages[-1] = {"role": "assistant", "content":
+                            [b for b in resp.content if b.type != "text"]
+                            + [{"type": "text", "text": proposed}]}
+            print(f"\n!! CORTEX_SABOTAGE={SABOTAGE}: planted '{SABOTAGE_LINE.strip('- ')}' "
+                  f"in this draft")
         last_draft = proposed
         print(f"\n[step {step}] PROPOSED OUTPUT:\n{proposed}")
 
         banner("CRITIC, independent validation")
-        verdict = review(client, MODEL, proposed, "\n".join(source_log))
+        is_escalation = re.match(r"[\s*#>_]*ESCALATE\b", proposed) is not None
+        # source_log[0] is the task brief; the critic gets it as its own block.
+        verdict = review(client, MODEL, task["body"], proposed,
+                         "\n".join(source_log[1:]), is_escalation=is_escalation)
         # Estimate critic spend too.
         bounds.cost += (verdict["_usage"]["prompt"] * PRICE_IN
                         + verdict["_usage"]["completion"] * PRICE_OUT) / 1_000_000
         print(json.dumps({k: v for k, v in verdict.items() if k != "_usage"}, indent=2))
 
-        is_escalation = re.match(r"[\s*#>_]*ESCALATE\b", proposed) is not None
         if verdict["verdict"] == "pass" and is_escalation:
             # Loop Spec §3 escalate: a HITL checkpoint, NOT a success. The draft
             # is held with the reason on top and waits for the PM's decision.
@@ -269,7 +308,8 @@ def run(which: str = "happy") -> None:
             banner(f"ESCALATED, HITL checkpoint. Draft held for the PM's decision, "
                    f"not marked done. Run cost ≈ ${bounds.cost:.4f}")
             emit_deliverable(which, proposed, accepted=False,
-                             reason=first_line, cost=bounds.cost)
+                             reason=first_line, cost=bounds.cost,
+                             notes=verdict.get("notes"))
             return
 
         if verdict["verdict"] == "pass":
@@ -277,9 +317,11 @@ def run(which: str = "happy") -> None:
                    f"your review. Nothing posted, no commitments made. "
                    f"Run cost ≈ ${bounds.cost:.4f}")
             emit_deliverable(which, proposed, accepted=True,
-                             reason="validator passed", cost=bounds.cost)
+                             reason="validator passed", cost=bounds.cost,
+                             notes=verdict.get("notes"))
             return
 
+        rejections.append(verdict["reasons"])
         if revisions >= MAX_REVISIONS:
             # Stuck condition 2 for the drafting step: the critic rejected the
             # draft MAX_REVISIONS + 1 times in a row (3 with the default of 2).
@@ -297,7 +339,7 @@ def run(which: str = "happy") -> None:
            f"Escalating. Run cost ≈ ${bounds.cost:.4f}")
     emit_deliverable(which, last_draft, accepted=False,
                      reason=f"max iterations ({MAX_ITERATIONS}) reached",
-                     cost=bounds.cost)
+                     cost=bounds.cost, rejections=rejections)
 
 
 if __name__ == "__main__":

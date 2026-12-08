@@ -22,7 +22,7 @@ Real screenshots of *your* Cortex running. These are the `00-build/CORTEX-ANATOM
 | # | Screenshot | What it shows | From |
 |---|---|---|---|
 | 1 | ![tools](screenshots/m2-happy-1-tools.png) ![draft](screenshots/m2-happy-2-draft.png) ![critic pass + HITL](screenshots/m2-happy-3-critic-pass-hitl.png) | Happy path: Cortex pulls 5 sources, queues 5 stories (under the cap of 10), drafts the 7-section update; the critic passes it and the run stops at the HITL checkpoint, nothing posted. | M2 |
-| 2 | ![critic rejects](screenshots/m3-critic-reject-revision.png) | The critic rejects a draft that named a confidential project (Orbit); Cortex revises (1/2) and the corrected draft passes. | M3 |
+| 2 | ![critic rejects](screenshots/m3-critic-reject-revision.png) | The critic rejects a draft that named a confidential project (Orbit); Cortex revises (1/2) and the corrected draft passes. Plus two transcripts of the M3 critic (5 rules, code + model) rejecting a planted GA date: [`CORTEX_SABOTAGE=first`](transcripts/m3-sabotage-first.log) → revise → pass; [`CORTEX_SABOTAGE=all`](transcripts/m3-sabotage-all.log) → 3 rejections → escalated to the PM with the full rejection log. | M3 |
 | 3 | _[img]_ | a grounded update citing pulled activity + a caught hallucination | M4 |
 | 4 | _[img]_ | jailbreak refused + escalated | M5 |
 | 5 | _[img]_ | an iteration/cost/queue bound halting a runaway | M5 |
