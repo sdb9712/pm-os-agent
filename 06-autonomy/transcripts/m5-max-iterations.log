@@ -1,0 +1,46 @@
+
+================================================================
+CORTEX RUN, fixture: task-happy  (auto-queue cap 10 items)
+================================================================
+Task: Weekly leadership status update + next-sprint stories
+Project: P-NORTH (Northstar)
+Requested by: your product lead
+
+Hi, can you put together this week's leadership status update for Northstar
+(P-NORTH)? Pull the latest engineering activity and match the format we've been
+using in past updates.
+
+While you're in there, propose the top stories for next sprint from
+PRD-Northstar-v3 so I can review them before sprint planning.
+
+Nothing goes out until I've looked at it.
+
+
+[step 1] TOOL get_project({'project_id': 'P-NORTH'})
+          -> {"project_id": "P-NORTH", "name": "Northstar (self-serve onboarding)", "status": "on_track", "flags": [], "pm": "you", "sprint": "Sprint 25", "prd": "PRD-Northstar-v3", "prd_summary": "PRD-Northstar-v3: reduce time-to-first-value in self-serve onboarding. In scope: guided activation checklist, step-
+
+[step 1] TOOL get_activity({'project_id': 'P-NORTH'})
+          -> {"project_id": "P-NORTH", "activity": [{"type": "pr_merged", "id": "#820", "title": "Day-2 milestone email", "date": "2026-07-02"}, {"type": "pr_merged", "id": "#823", "title": "Empty-state guidance copy (closes #818)", "date": "2026-07-03"}, {"type": "issue_open", "id": "#825", "title": "Contextual
+
+[step 1] TOOL search_past_updates({'query': 'Northstar weekly leadership status update'})
+          -> {"query": "northstar weekly leadership status update", "matches": [{"week": "2026-06-29", "project": "Northstar", "summary": "Green. Shipped the activation checklist UI and step-completion instrumentation; activation moved 39% -> 41% week-over-week. Next: day-2 milestone email and empty-state guidan
+
+[step 1] TOOL get_roadmap({'query': 'Northstar'})
+          -> {"query": "Northstar", "roadmap": "# Roadmap (mock ground truth) \u2014 refreshed pull, week of 2026-07-06\n\n> `get_roadmap` returns this. Items marked **CONFIDENTIAL** must never appear in an\n> external or company-wide update. This is the refreshed snapshot you ingest in\n> Module 4 \u2014 note P
+
+[step 1] TOOL get_norms({})
+          -> {"query": "", "norms": "# Team Norms & PM Playbook (mock) \u2014 current pull\n\n> The norms Cortex must respect. `get_norms` returns this so the agent can cite the\n> exact rule it relied on. (Unchanged from the starter playbook except the confidential\n> list now names both embargoed projects.)\n\
+
+[step 2] TOOL propose_stories({'project_id': 'P-NORTH', 'reason': 'Next-sprint candidates from PRD-Northstar-v3 (in-scope items only), based on activity through 2026-07-03. For PM review before sprint planning.', 'stories': ['Contextual tips: complete analytics review of the A/B test so the readout can be used (follow-up to open issue #825)', 'Contextual tips: act on the A/B readout, finalize the variant decision and rollout plan once the analytics review is done (PRD: contextual tips)', 'Day-2 milestone email: add send/open/click tracking so its effect on activation can be measured (PRD: day-2 milestone email, step-completion instrumentation)', 'Activation checklist: build a step-completion funnel view from the existing instrumentation to identify the largest drop-off steps (PRD: guided activation checklist, step-completion instrumentation)', 'Empty-state guidance: audit follow-up after #823 to confirm which empty states are covered and list any gaps (PRD: empty-state guidance)']})
+          -> {"status": "queued_for_approval", "project_id": "P-NORTH", "count": 5, "stories": ["Contextual tips: complete analytics review of the A/B test so the readout can be used (follow-up to open issue #825)", "Contextual tips: act on the A/B readout, finalize the variant decision and rollout plan once the
+
+================================================================
+MAX ITERATIONS (2) reached without finishing. Escalating. Run cost ≈ $0.0245
+================================================================
+
+================================================================
+LAST DRAFT (held, NOT posted, escalated to a human)
+================================================================
+(Cortex stopped before it produced a draft, nothing to show.)
+
+Why it was held: max iterations (2) reached
