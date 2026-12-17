@@ -6,16 +6,22 @@
 
 ## Friction
 
-_Where did the build fight you? (Loop stop conditions? Context budget? The validator? Bounds?)_
+- M1 felt confusing and long: scoring every action on reversibility, blast radius and measurability up front was hard.
+- Cortex kept hinting at confidential projects in its explanations ("I left out two confidential items") without naming them. Prompt rules didn't cure it; only filtering them out in the tools did.
+- Many bounds lived only on paper for a long time. The M5 reviewer was right: a bound that isn't in the code isn't a bound yet.
 
 ## Learning
 
-_The two or three things you now understand about shipping agents that you didn't before the course._
+1. A bound only works when code holds it: a counter, a budget, a missing tool. Telling the model "don't" is not enough.
+2. The surest way to prevent a leak is that the model never sees the secret. Then it has nothing to hint at.
+3. An agent has to be checked with a series of runs, not one. The model answers differently every time, so one green run proves nothing.
 
 ## Aha moment
 
-_The single insight that changed how you'd design your next agent._
+The very first run of the eval suite caught what the critic had missed: a revised draft quoted the rejected GA date and still passed review. Evals aren't a formality; they find real holes.
 
 ## What you'd do differently
 
-_If you rebuilt Cortex from scratch, what changes?_
+- Build the bounds in code together with the design, instead of deferring them.
+- Write the evals from the first module, before the prompts.
+- Filter confidential data at the tool level from the start.
