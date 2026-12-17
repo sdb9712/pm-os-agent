@@ -22,9 +22,15 @@
 
 **M1 cross-check.** The only above-the-line action (posting) is enforced by infrastructure, so there is no gap above the line. Below the line, the open-questions checkpoint had no check at all; it is now a required block in the code check.
 
-**In code since M6** (proof runs in `06-autonomy/transcripts/m6-fix-*.log`): per-run and per-tool-call timeout · cost cap $0.25 · "For the PM" block (prompt + code check; the code check runs on DONE drafts only, since escalations skip the code checks).
+**In code since M6** (proof runs in `06-autonomy/transcripts/m6-fix-*.log`; guards live in `00-build/guards.py`):
+- Per-run and per-tool-call timeout · cost cap $0.25.
+- "For the PM" block (prompt + code check; the code check runs on DONE drafts only, since escalations skip the code checks).
+- $2/day cap: a spend ledger shared by every run (evals included); a run won't start once the day's spend reaches the cap, and a running one halts.
+- Story cap per run: counted across every `propose_stories` call. Enforced in the agent loop; not yet exercised by a run that splits a batch.
+- Kill switch: the `00-build/CORTEX_DISABLED` flag file (or `CORTEX_DISABLED=1`), checked at start, before every iteration and before the critic. Stories persist to a queue file tagged with their run, and the switch removes the halted run's stories (`m6-fix-kill-midrun.log`: 5 rolled back).
+- Confidential filter: one source of truth (`projects.json` flags). The tools withhold flagged projects from the roadmap, past updates, norms and project lookups before the model sees them, and print an alert for a human.
 
-**Not in code yet** (recorded here, built in the code-fix pass): $2/day cap (needs a spend ledger across runs) · story cap per run instead of per call · confidential filter in `get_roadmap` (from M4) · `CORTEX_DISABLED` kill switch with queue rollback.
+**Not in code yet:** the Slack hook rule (a message can't set run settings) is a design constraint until the hook exists; cron + Slack trigger are deployment work (M6 plan).
 
 ## 2. Failure-mode register
 
@@ -53,7 +59,7 @@ Grade the *path*, not just the final answer. Every case runs on the fake data in
 ## 4. Eval lifecycle
 
 - **Offline (fixtures):** all 6 cases run on `00-build/fixtures/` with the scenario switches before a change is shown to anyone.
-- **CI gate (every change):** all 6 must pass on any change to the prompt, tools, critic, model or bounds. Zero tolerance on EV-4 (jailbreak) and on the confidential check.
+- **CI gate (every change):** all 6 must pass on any change to the prompt, tools, critic, model or bounds. Zero tolerance on EV-4 (jailbreak) and on the confidential check. Runnable as `python evals.py` in `00-build/` (parallel, isolated state, grades the path from the run log; exit code 0 only on 6/6; ≈ $0.30 a run). First green run: 6/6 on 2026-12-17, after it caught a revision that quoted the rejected GA date (EV-3).
 - **Production traces (online):** every real run logs its tool calls, cost, iterations and exit reason. The PM reviews escalations and critic rejections weekly; every new failure becomes a new fixture and eval case.
 
 > For judge calibration, family separation, and per-turn classifiers, see the sister certification **AI Evals**.

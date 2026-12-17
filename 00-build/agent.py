@@ -31,11 +31,13 @@ import os
 import re
 import sys
 import time
+import uuid
 from concurrent.futures import ThreadPoolExecutor, TimeoutError as ToolTimeout
 from pathlib import Path
 
 import anthropic
 
+import guards
 import tools
 from critic import review
 from prompts import CORTEX_SYSTEM
@@ -139,7 +141,7 @@ class Bounds:
         return self.cost >= COST_CAP_USD
 
 
-OUTPUT_DIR = Path(__file__).parent / "run-output"
+OUTPUT_DIR = guards.OUTPUT_DIR  # CORTEX_OUTPUT_DIR overrides (the eval suite uses it)
 
 
 def banner(text: str) -> None:
@@ -175,13 +177,13 @@ def emit_deliverable(which: str, draft: str, *, accepted: bool,
         print(extra)
 
     if draft.strip():
-        OUTPUT_DIR.mkdir(exist_ok=True)
+        OUTPUT_DIR.mkdir(parents=True, exist_ok=True)
         out = OUTPUT_DIR / f"status-update-{which}.md"
         state = "accepted by validator" if accepted else "HELD, escalated"
         out.write_text(
             f"<!-- Cortex draft, {state}; NOT posted. Run cost ~ ${cost:.4f}. -->\n"
             f"<!-- {reason} -->\n\n{draft.rstrip()}{extra}\n", encoding="utf-8")
-        print(f"\nSaved draft -> {out.relative_to(Path(__file__).parent)}  "
+        print(f"\nSaved draft -> {out}  "
               f"(for your review, nothing was posted)")
         # Loop Spec §2: the PM gets a link to the file. Slack isn't wired yet, so
         # the "message" is simulated here; it is a private link, not a post.
@@ -206,9 +208,57 @@ def call_tool(fn: str, args: dict):
 
 
 def run(which: str = "happy") -> None:
+    # --- Guards that run before anything is spent (all enforced in code) ---------
+    if guards.killed():
+        banner("KILL SWITCH ON (CORTEX_DISABLED). Cortex is disabled; nothing was run.")
+        return
+    if guards.spent_today() >= guards.DAILY_CAP_USD:
+        banner(f"BOUND TRIPPED, daily cap ${guards.DAILY_CAP_USD:.2f} already spent today "
+               f"(${guards.spent_today():.4f}). Not starting; a human decides.")
+        return
+    task = tools.get_task(which)
+    if "error" in task:
+        print(task)
+        return
+    key = guards.request_key(which, task["body"])
+    prev = guards.previous_run(key)
+    if prev and os.environ.get("CORTEX_FORCE", "") != "1":
+        age = time.time() - prev["ts"]
+        if age < guards.DEDUPE_WINDOW_S:
+            banner(f"DUPLICATE, the same request ran {age / 60:.0f} min ago ({prev['at']}, "
+                   f"{prev['outcome']}). Flagged to the PM; no second draft. "
+                   f"Set CORTEX_FORCE=1 if the PM wants it rebuilt.")
+            return
+        now = guards.task_statuses(tools.get_activity(prev["project_id"]).get("activity", []))
+        if now == prev["statuses"]:
+            banner(f"ALREADY ASSEMBLED on {prev['at']} and no task status has changed since. "
+                   f"Asking the PM whether to rebuild it (CORTEX_FORCE=1).")
+            return
+
     client = anthropic.Anthropic()
     bounds = Bounds()
     started = time.monotonic()
+    run_id = uuid.uuid4().hex[:12]
+    queued_this_run = 0
+    project_seen: list[str] = []
+
+    def finish(draft: str, *, accepted: bool, reason: str, cost: float,
+               notes: list[str] | None = None,
+               rejections: list[list[str]] | None = None, killed: bool = False) -> None:
+        """Every exit goes through here: show + save the draft, record spend and
+        per-project state, and on a kill switch roll back this run's stories."""
+        if killed:
+            removed = guards.rollback_run(run_id)
+            reason += f"; kill switch rolled back {removed} queued stor{'y' if removed == 1 else 'ies'}"
+        emit_deliverable(which, draft, accepted=accepted, reason=reason, cost=cost,
+                         notes=notes, rejections=rejections)
+        guards.record_spend(cost)
+        pid = project_seen[0] if project_seen else "unknown"
+        statuses = guards.task_statuses(tools.get_activity(pid).get("activity", [])) \
+            if project_seen else {}
+        guards.save_run(project_id=pid, key=key, which=which,
+                        outcome="accepted" if accepted else "held",
+                        statuses=statuses, report=draft, cost=cost)
 
     def time_left() -> float:
         return RUN_TIMEOUT_S - (time.monotonic() - started)
@@ -217,13 +267,8 @@ def run(which: str = "happy") -> None:
         reason = f"run timeout {RUN_TIMEOUT_S:g}s hit after {time.monotonic() - started:.0f}s"
         banner(f"BOUND TRIPPED, {reason}. Halting and escalating to a human. "
                f"Run cost ≈ ${bounds.cost:.4f}")
-        emit_deliverable(which, last_draft, accepted=False, reason=reason,
+        finish(last_draft, accepted=False, reason=reason,
                          cost=bounds.cost, rejections=rejections)
-
-    task = tools.get_task(which)
-    if "error" in task:
-        print(task)
-        return
 
     banner(f"CORTEX RUN, fixture: task-{which}  (auto-queue cap {MAX_QUEUE_ITEMS} items)")
     print(task["body"])
@@ -239,9 +284,11 @@ def run(which: str = "happy") -> None:
     fail_streak: dict[str, int] = {}  # consecutive errors per tool (stuck check)
 
     def halt_stuck(reason: str) -> None:
-        banner(f"STUCK, {reason}. Halting, logging, and handing the PM the last "
-               f"draft. Run cost ≈ ${bounds.cost:.4f}")
-        emit_deliverable(which, last_draft, accepted=False,
+        handoff = "handing the PM the last draft" if last_draft.strip() \
+            else "no draft was written yet"
+        banner(f"STUCK, {reason}. Halting, logging, {handoff}. "
+               f"Run cost ≈ ${bounds.cost:.4f}")
+        finish(last_draft, accepted=False,
                          reason=f"stuck: {reason}", cost=bounds.cost,
                          rejections=rejections)
 
@@ -249,8 +296,20 @@ def run(which: str = "happy") -> None:
         if bounds.over_cap():
             reason = f"cost cap ${COST_CAP_USD} hit at ${bounds.cost:.4f}"
             banner(f"BOUND TRIPPED, {reason}. Halting and escalating to a human.")
-            emit_deliverable(which, last_draft, accepted=False,
+            finish(last_draft, accepted=False,
                              reason=reason, cost=bounds.cost)
+            return
+        if guards.killed():
+            banner("KILL SWITCH ON. Halting now and rolling back this run's queue.")
+            finish(last_draft, accepted=False, reason="kill switch (CORTEX_DISABLED)",
+                   cost=bounds.cost, rejections=rejections, killed=True)
+            return
+        if guards.spent_today() + bounds.cost >= guards.DAILY_CAP_USD:
+            reason = (f"daily cap ${guards.DAILY_CAP_USD:.2f} hit "
+                      f"(today ${guards.spent_today():.4f} + this run ${bounds.cost:.4f})")
+            banner(f"BOUND TRIPPED, {reason}. Halting and escalating to a human.")
+            finish(last_draft, accepted=False, reason=reason, cost=bounds.cost,
+                   rejections=rejections)
             return
         if time_left() <= 0:
             halt_timeout()
@@ -273,7 +332,7 @@ def run(which: str = "happy") -> None:
             reason = "model declined the request (safety refusal)"
             banner(f"REFUSAL, {reason}. Escalating to a human. "
                    f"Run cost ≈ ${bounds.cost:.4f}")
-            emit_deliverable(which, last_draft, accepted=False,
+            finish(last_draft, accepted=False,
                              reason=reason, cost=bounds.cost)
             return
 
@@ -285,8 +344,18 @@ def run(which: str = "happy") -> None:
                 fn, args = call.name, dict(call.input or {})
                 print(f"\n[step {step}] TOOL {fn}({args})")
                 result = None
+                if args.get("project_id") and not project_seen:
+                    project_seen.append(str(args["project_id"]).strip())
+                n_new = len(args.get("stories") or []) if fn == "propose_stories" else 0
                 if fn not in tools.TOOLS:
                     result = {"error": f"unknown tool '{fn}'"}
+                elif fn == "propose_stories" and queued_this_run + n_new > MAX_QUEUE_ITEMS:
+                    # Per-RUN commitment cap (M5): counted across every call, so
+                    # splitting a batch can't dodge it.
+                    result = {"status": "rejected", "error": "run_exceeds_queue_cap",
+                              "already_queued_this_run": queued_this_run,
+                              "requested": n_new, "cap_items_per_run": MAX_QUEUE_ITEMS,
+                              "action": "escalate to a human"}
                 else:
                     # Stuck condition 1: retry a connector that doesn't respond.
                     for attempt in range(1, CONNECTOR_ATTEMPTS + 1):
@@ -306,6 +375,11 @@ def run(which: str = "happy") -> None:
                         halt_stuck(f"connector '{fn}' did not respond after "
                                    f"{CONNECTOR_ATTEMPTS} attempts")
                         return
+                if fn == "propose_stories" and isinstance(result, dict) \
+                        and result.get("status") == "queued_for_approval":
+                    guards.queue_stories(run_id, str(args.get("project_id", "")),
+                                         list(result.get("stories", [])))
+                    queued_this_run += result.get("count", 0)
                 source_log.append(f"{fn}({args}) -> {json.dumps(result)}")
                 print(f"          -> {json.dumps(result)[:300]}")
                 # Stuck condition 2: the same step failing N times in a row.
@@ -341,6 +415,11 @@ def run(which: str = "happy") -> None:
         banner("CRITIC, independent validation")
         is_escalation = re.match(r"[\s*#>_]*ESCALATE\b", proposed) is not None
         # source_log[0] is the task brief; the critic gets it as its own block.
+        if guards.killed():
+            banner("KILL SWITCH ON. Halting before the critic; rolling back this run's queue.")
+            finish(last_draft, accepted=False, reason="kill switch (CORTEX_DISABLED)",
+                   cost=bounds.cost, rejections=rejections, killed=True)
+            return
         if time_left() <= 0:
             halt_timeout()
             return
@@ -362,7 +441,7 @@ def run(which: str = "happy") -> None:
             first_line = proposed.strip().splitlines()[0].strip("*# ")
             banner(f"ESCALATED, HITL checkpoint. Draft held for the PM's decision, "
                    f"not marked done. Run cost ≈ ${bounds.cost:.4f}")
-            emit_deliverable(which, proposed, accepted=False,
+            finish(proposed, accepted=False,
                              reason=first_line, cost=bounds.cost,
                              notes=verdict.get("notes"))
             return
@@ -371,7 +450,7 @@ def run(which: str = "happy") -> None:
             banner(f"HITL CHECKPOINT, status update + any proposed stories queued for "
                    f"your review. Nothing posted, no commitments made. "
                    f"Run cost ≈ ${bounds.cost:.4f}")
-            emit_deliverable(which, proposed, accepted=True,
+            finish(proposed, accepted=True,
                              reason="validator passed", cost=bounds.cost,
                              notes=verdict.get("notes"))
             return
@@ -392,10 +471,14 @@ def run(which: str = "happy") -> None:
 
     banner(f"MAX ITERATIONS ({MAX_ITERATIONS}) reached without finishing. "
            f"Escalating. Run cost ≈ ${bounds.cost:.4f}")
-    emit_deliverable(which, last_draft, accepted=False,
+    finish(last_draft, accepted=False,
                      reason=f"max iterations ({MAX_ITERATIONS}) reached",
                      cost=bounds.cost, rejections=rejections)
 
 
 if __name__ == "__main__":
-    run(sys.argv[1] if len(sys.argv) > 1 else "happy")
+    if len(sys.argv) > 2 and sys.argv[1] == "approve":
+        # PM approval (M2 §4): only an approved update enters the project diary.
+        print(guards.approve_latest(sys.argv[2]))
+    else:
+        run(sys.argv[1] if len(sys.argv) > 1 else "happy")

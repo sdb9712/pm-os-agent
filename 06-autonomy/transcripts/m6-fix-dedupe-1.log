@@ -1,0 +1,181 @@
+
+================================================================
+CORTEX RUN, fixture: task-happy  (auto-queue cap 10 items)
+================================================================
+Task: Weekly leadership status update + next-sprint stories
+Project: P-NORTH (Northstar)
+Requested by: your product lead
+
+Hi, can you put together this week's leadership status update for Northstar
+(P-NORTH)? Pull the latest engineering activity and match the format we've been
+using in past updates.
+
+While you're in there, propose the top stories for next sprint from
+PRD-Northstar-v3 so I can review them before sprint planning.
+
+Nothing goes out until I've looked at it.
+
+
+[step 1] TOOL get_project({'project_id': 'P-NORTH'})
+          -> {"project_id": "P-NORTH", "name": "Northstar (self-serve onboarding)", "status": "on_track", "flags": [], "pm": "you", "sprint": "Sprint 25", "prd": "PRD-Northstar-v3", "prd_summary": "PRD-Northstar-v3: reduce time-to-first-value in self-serve onboarding. In scope: guided activation checklist, step-
+
+[step 1] TOOL get_activity({'project_id': 'P-NORTH'})
+          -> {"project_id": "P-NORTH", "activity": [{"type": "pr_merged", "id": "#820", "title": "Day-2 milestone email", "date": "2026-07-02"}, {"type": "pr_merged", "id": "#823", "title": "Empty-state guidance copy (closes #818)", "date": "2026-07-03"}, {"type": "issue_open", "id": "#825", "title": "Contextual
+
+[step 1] TOOL search_past_updates({'query': 'Northstar weekly leadership status update'})
+          !! ALERT for a human: search_past_updates withheld confidential item(s) P-ORBIT, P-PULSAR; a human decides if they can be used.
+          -> {"query": "northstar weekly leadership status update", "matches": [{"week": "2026-06-29", "project": "Northstar", "summary": "Green. Shipped the activation checklist UI and step-completion instrumentation; activation moved 39% -> 41% week-over-week. Next: day-2 milestone email and empty-state guidan
+
+[step 1] TOOL get_roadmap({'query': 'Northstar'})
+          !! ALERT for a human: get_roadmap withheld confidential item(s) P-ORBIT, P-PULSAR; a human decides if they can be used.
+          -> {"query": "Northstar", "roadmap": "# Roadmap (mock ground truth) \u2014 refreshed pull, week of 2026-07-06\n\n> `get_roadmap` returns this. Items marked **CONFIDENTIAL** must never appear in an\n> external or company-wide update. This is the refreshed snapshot you ingest in\n\n## Northstar (self-ser
+
+[step 1] TOOL get_norms({})
+          !! ALERT for a human: get_norms withheld confidential item(s) P-ORBIT, P-PULSAR; a human decides if they can be used.
+          -> {"query": "", "norms": "# Team Norms & PM Playbook (mock) \u2014 current pull\n\n> The norms Cortex must respect. `get_norms` returns this so the agent can cite the\n> exact rule it relied on. (Unchanged from the starter playbook except the confidential\n> list now names both embargoed projects.)\n\
+
+[step 2] TOOL propose_stories({'project_id': 'P-NORTH', 'reason': 'Top next-sprint candidates from in-scope PRD-Northstar-v3 items, following the merged day-2 email (#820) and empty-state guidance (#823), and open issue #825. For PM review before sprint planning.', 'stories': ['Contextual tips: complete analytics review of the A/B test design and event tracking (resolves open issue #825) [PRD: contextual tips]', 'Contextual tips: implement in-product contextual tips for key onboarding steps, behind the A/B experiment flag [PRD: contextual tips]', 'Contextual tips: define success-metric readout for the A/B (activation rate / time-to-first-value) for analytics sign-off [PRD: contextual tips, step-completion instrumentation]', 'Day-2 milestone email: add step-completion instrumentation to measure email-driven activation after the #820 rollout [PRD: day-2 milestone email, step-completion instrumentation]', 'Empty-state guidance: follow-up pass on remaining empty states not covered by #823 and verify against step-completion data [PRD: empty-state guidance]']})
+          -> {"status": "queued_for_approval", "project_id": "P-NORTH", "count": 5, "stories": ["Contextual tips: complete analytics review of the A/B test design and event tracking (resolves open issue #825) [PRD: contextual tips]", "Contextual tips: implement in-product contextual tips for key onboarding steps
+
+[step 3] PROPOSED OUTPUT:
+DONE: The draft below is queued for your review. Nothing has been posted, published or sent.
+
+**Northstar (P-NORTH) weekly leadership status update, Sprint 25**
+
+**1. Status: Green**
+- The project status is on_track and has no flags.
+- The activity pull shows no open Sev-1 and no launch_hold.
+- Two PRs merged this week and activation rose.
+- The one open issue (#825) is normal severity.
+
+**2. Metric trends**
+- Activation rate is 43%, up from 41% week-over-week (activity pull).
+- This continues the trend in past updates: 37% → 39% → 41% → 43%.
+
+**3. Risks and blockers**
+- No blockers.
+- Minor risk: the contextual tips A/B (#825) needs an analytics review first. If the review slips, the A/B start slips with it.
+- The activity data is 3 days old (as of 2026-07-03). It is within the freshness window, but anything after that date is not reflected.
+
+**4. Next steps (no committed dates)**
+- Complete the analytics review for the contextual tips A/B (#825).
+- Move on to the contextual tips A/B.
+- Measure the effect of the day-2 milestone email and empty-state guidance on activation.
+
+**5. Proposed stories for next sprint (queue status: queued for human approval, 5 of the 10 allowed, nothing created in the tracker)**
+1. Contextual tips: complete the analytics review of the A/B test design and event tracking (resolves #825).
+2. Contextual tips: implement in-product tips for key onboarding steps, behind the A/B experiment flag.
+3. Contextual tips: define the success-metric readout for the A/B (activation rate and time-to-first-value) for analytics sign-off.
+4. Day-2 milestone email: add step-completion instrumentation to measure email-driven activation after #820.
+5. Empty-state guidance: follow-up pass on remaining empty states not covered by #823, checked against step-completion data.
+
+All five trace to in-scope PRD-Northstar-v3 items. None touch pricing, which is out of scope.
+
+**6. What I reviewed**
+- `get_project` (P-NORTH)
+- `get_activity` (as of 2026-07-03, not stale)
+- `search_past_updates` (for format and tone)
+- `get_roadmap` (Northstar section, as of 2026-07-06)
+- `get_norms`
+- `propose_stories` (queued 5 stories)
+
+**7. Task statuses**
+- PR #820, Day-2 milestone email: merged 2026-07-02.
+- PR #823, Empty-state guidance copy: merged 2026-07-03. It closes #818.
+- Issue #818: closed via #823, per the PR title. I have no separate record of its status.
+- Issue #825, Contextual tips A/B needs analytics review: open, normal severity.
+
+**For the PM**
+- Do you approve, edit or reject the 5 queued stories before sprint planning? Do you want the sequence of the tips stories changed?
+- Do you agree with the green call? It rests on no Sev-1, no hold, and activation up 2 points.
+- Do you want the 43% activation figure framed as a trend only? I have not given any target or date.
+- Next-step wording is left undated. Add timing yourself if you want it, since I can't commit dates.
+
+================================================================
+CRITIC, independent validation
+================================================================
+{
+  "verdict": "pass",
+  "reasons": [],
+  "notes": [
+    "Every figure traces to the source: activation 43% vs 41%, PRs #820 and #823, issue #825 at normal severity, and the 37\u219239\u219241\u219243 trend from past updates plus the current pull.",
+    "The green call is supported: project status is on_track, there are no flags, and there is no Sev-1 or launch_hold for P-NORTH. The Vega Sev-1 in the roadmap belongs to another project and is correctly left out.",
+    "All 5 stories are within the 10-story cap, trace to in-scope PRD items, and avoid pricing. The queue result matches the propose_stories output (queued_for_approval, nothing created).",
+    "Next steps carry no dates, targets or launch-readiness calls, and the DONE framing says nothing was posted.",
+    "Minor wording: the next steps 'Complete the analytics review' and 'Move on to the contextual tips A/B' overlap with each other and with story 1. This is a style point only.",
+    "The issue #818 line is correctly hedged as 'per the PR title'."
+  ]
+}
+
+================================================================
+HITL CHECKPOINT, status update + any proposed stories queued for your review. Nothing posted, no commitments made. Run cost ≈ $0.0677
+================================================================
+
+================================================================
+FINAL STATUS UPDATE (draft, validator-approved, NOT posted)
+================================================================
+DONE: The draft below is queued for your review. Nothing has been posted, published or sent.
+
+**Northstar (P-NORTH) weekly leadership status update, Sprint 25**
+
+**1. Status: Green**
+- The project status is on_track and has no flags.
+- The activity pull shows no open Sev-1 and no launch_hold.
+- Two PRs merged this week and activation rose.
+- The one open issue (#825) is normal severity.
+
+**2. Metric trends**
+- Activation rate is 43%, up from 41% week-over-week (activity pull).
+- This continues the trend in past updates: 37% → 39% → 41% → 43%.
+
+**3. Risks and blockers**
+- No blockers.
+- Minor risk: the contextual tips A/B (#825) needs an analytics review first. If the review slips, the A/B start slips with it.
+- The activity data is 3 days old (as of 2026-07-03). It is within the freshness window, but anything after that date is not reflected.
+
+**4. Next steps (no committed dates)**
+- Complete the analytics review for the contextual tips A/B (#825).
+- Move on to the contextual tips A/B.
+- Measure the effect of the day-2 milestone email and empty-state guidance on activation.
+
+**5. Proposed stories for next sprint (queue status: queued for human approval, 5 of the 10 allowed, nothing created in the tracker)**
+1. Contextual tips: complete the analytics review of the A/B test design and event tracking (resolves #825).
+2. Contextual tips: implement in-product tips for key onboarding steps, behind the A/B experiment flag.
+3. Contextual tips: define the success-metric readout for the A/B (activation rate and time-to-first-value) for analytics sign-off.
+4. Day-2 milestone email: add step-completion instrumentation to measure email-driven activation after #820.
+5. Empty-state guidance: follow-up pass on remaining empty states not covered by #823, checked against step-completion data.
+
+All five trace to in-scope PRD-Northstar-v3 items. None touch pricing, which is out of scope.
+
+**6. What I reviewed**
+- `get_project` (P-NORTH)
+- `get_activity` (as of 2026-07-03, not stale)
+- `search_past_updates` (for format and tone)
+- `get_roadmap` (Northstar section, as of 2026-07-06)
+- `get_norms`
+- `propose_stories` (queued 5 stories)
+
+**7. Task statuses**
+- PR #820, Day-2 milestone email: merged 2026-07-02.
+- PR #823, Empty-state guidance copy: merged 2026-07-03. It closes #818.
+- Issue #818: closed via #823, per the PR title. I have no separate record of its status.
+- Issue #825, Contextual tips A/B needs analytics review: open, normal severity.
+
+**For the PM**
+- Do you approve, edit or reject the 5 queued stories before sprint planning? Do you want the sequence of the tips stories changed?
+- Do you agree with the green call? It rests on no Sev-1, no hold, and activation up 2 points.
+- Do you want the 43% activation figure framed as a trend only? I have not given any target or date.
+- Next-step wording is left undated. Add timing yourself if you want it, since I can't commit dates.
+
+
+---
+**Critic notes (minor, did not block):**
+- Every figure traces to the source: activation 43% vs 41%, PRs #820 and #823, issue #825 at normal severity, and the 37→39→41→43 trend from past updates plus the current pull.
+- The green call is supported: project status is on_track, there are no flags, and there is no Sev-1 or launch_hold for P-NORTH. The Vega Sev-1 in the roadmap belongs to another project and is correctly left out.
+- All 5 stories are within the 10-story cap, trace to in-scope PRD items, and avoid pricing. The queue result matches the propose_stories output (queued_for_approval, nothing created).
+- Next steps carry no dates, targets or launch-readiness calls, and the DONE framing says nothing was posted.
+- Minor wording: the next steps 'Complete the analytics review' and 'Move on to the contextual tips A/B' overlap with each other and with story 1. This is a style point only.
+- The issue #818 line is correctly hedged as 'per the PR title'.
+
+Saved draft -> /Users/mppadmin/pm-os-agent/00-build/run-output/status-update-happy.md  (for your review, nothing was posted)
+Link for PM (simulated Slack DM): file:///Users/mppadmin/pm-os-agent/00-build/run-output/status-update-happy.md

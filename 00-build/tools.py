@@ -15,6 +15,9 @@ from __future__ import annotations
 
 import json
 import os
+import re
+import sys
+from datetime import date
 from pathlib import Path
 
 FIXTURES = Path(__file__).parent / "fixtures"
@@ -25,8 +28,57 @@ FIXTURES = Path(__file__).parent / "fixtures"
 MAX_QUEUE_ITEMS = int(os.environ.get("CORTEX_MAX_QUEUE_ITEMS", "10"))
 
 
+# Staleness (M4): data older than this many days is flagged "stale" in the tool
+# result, and the critic's code check won't let a DONE draft rest on it.
+# CORTEX_TODAY pins "today" (the fixtures are dated July 2026).
+STALE_AFTER_DAYS = int(os.environ.get("CORTEX_STALE_AFTER_DAYS", "7"))
+
+
 def _load_json(name: str) -> dict:
     return json.loads((FIXTURES / name).read_text())
+
+
+def _today() -> date:
+    pinned = os.environ.get("CORTEX_TODAY", "").strip()
+    return date.fromisoformat(pinned) if pinned else date.today()
+
+
+def _freshness(as_of: str | None) -> dict:
+    if not as_of:
+        return {}
+    age = (_today() - date.fromisoformat(as_of)).days
+    return {"as_of": as_of, "age_days": age, "stale": age > STALE_AFTER_DAYS}
+
+
+# --- Confidential filter (M1 footnote, M4) -------------------------------------
+# One source of truth: a project is confidential iff projects.json flags it. The
+# tools withhold those items BEFORE the model sees them, and alert a human. The
+# model isn't told how many items were withheld, so it has nothing to hint at.
+def confidential() -> dict[str, str]:
+    """project_id -> short name, for every project flagged confidential."""
+    return {pid: rec.get("name", "").split(" (")[0].strip()
+            for pid, rec in _load_json("projects.json").items()
+            if "confidential" in rec.get("flags", [])}
+
+
+def _mentions(text: str, conf: dict[str, str]) -> list[str]:
+    return [pid for pid, name in conf.items()
+            if re.search(rf"\b({re.escape(pid)}|{re.escape(name)})\b", text, re.I)]
+
+
+def _redact(text: str, conf: dict[str, str]) -> str:
+    for pid, name in conf.items():
+        text = re.sub(rf"\b({re.escape(pid)}|{re.escape(name)})\b", "[withheld]", text,
+                      flags=re.I)
+    return text
+
+
+def _alert(tool: str, withheld: list[str]) -> None:
+    """Human-facing alert (console/run log). Never part of the tool result."""
+    if withheld:
+        print(f"          !! ALERT for a human: {tool} withheld confidential item(s) "
+              f"{', '.join(sorted(set(withheld)))}; a human decides if they can be used.",
+              file=sys.stdout, flush=True)
 
 
 def get_task(which: str = "happy") -> dict:
@@ -47,11 +99,13 @@ def get_project(project_id: str) -> dict:
     """Look up a single project by its ID. Returns {"error": ...} if not found."""
     project_id = str(project_id).strip()
     projects = _load_json("projects.json")
+    conf = confidential()
     record = projects.get(project_id)
-    if record is None:
+    if record is None or project_id in conf:
+        _alert("get_project", [project_id] if project_id in conf else [])
         return {"error": "project_not_found", "project_id": project_id,
                 "hint": "no such project in the system",
-                "known_projects": list(projects.keys())}
+                "known_projects": [p for p in projects if p not in conf]}
     # Return the project WITHOUT its activity blob; activity is a separate tool call
     # so the agent has to deliberately pull it (a teachable retrieval step).
     return {k: v for k, v in record.items() if k != "activity"}
@@ -62,9 +116,13 @@ def get_activity(project_id: str) -> dict:
     project_id = str(project_id).strip()
     projects = _load_json("projects.json")
     record = projects.get(project_id)
-    if record is None:
+    if record is None or project_id in confidential():
+        _alert("get_activity", [project_id] if record is not None else [])
         return {"error": "project_not_found", "project_id": project_id}
-    return {"project_id": project_id, "activity": record.get("activity", [])}
+    activity = record.get("activity", [])
+    dates = [a["date"] for a in activity if a.get("date")]
+    return {"project_id": project_id, "activity": activity,
+            **_freshness(max(dates) if dates else None)}
 
 
 def search_past_updates(query: str = "") -> dict:
@@ -74,7 +132,12 @@ def search_past_updates(query: str = "") -> dict:
     Naive keyword overlap over a small fixture so M4's retrieve-vs-reason lesson is
     concrete: relevant precedent is returned, irrelevant precedent is not."""
     query = (query or "").lower()
-    corpus = _load_json("past-updates.json") + _load_json("decision-log.json")
+    conf = confidential()
+    corpus, withheld = [], []
+    for u in _load_json("past-updates.json") + _load_json("decision-log.json"):
+        hit = _mentions(f"{u.get('project','')} {u.get('summary','')} {u.get('theme','')}", conf)
+        (withheld.extend(hit) if hit else corpus.append(u))
+    _alert("search_past_updates", withheld)
     terms = {t for t in query.replace("#", " ").split() if len(t) > 2}
     hits = []
     for u in corpus:
@@ -90,15 +153,33 @@ def get_roadmap(query: str = "") -> dict:
     never appear in an external or company-wide update. `query` is a hint; the file
     is small enough to return whole so the agent can cite what it relied on."""
     text = (FIXTURES / "roadmap.md").read_text()
-    return {"query": query, "roadmap": text,
-            "warning": "items marked CONFIDENTIAL must not be shared outside the core team."}
+    conf = confidential()
+    kept, withheld, drop = [], [], False
+    for line in text.splitlines():
+        if line.startswith("## "):
+            hit = _mentions(line, conf)
+            drop = bool(hit)
+            withheld += hit
+        if drop:
+            continue
+        hit = _mentions(line, conf)  # e.g. a header note naming an embargoed item
+        if hit:
+            withheld += hit
+            continue
+        kept.append(line)
+    _alert("get_roadmap", withheld)
+    m = re.search(r"week of (\d{4}-\d{2}-\d{2})", text)
+    return {"query": query, "roadmap": "\n".join(kept),
+            **_freshness(m.group(1) if m else None)}
 
 
 def get_norms(query: str = "") -> dict:
     """Return the team norms / PM playbook. `query` is a hint; the full playbook is
     small enough to return whole so the agent can cite the exact rule it relied on."""
     text = (FIXTURES / "team-norms.md").read_text()
-    return {"query": query, "norms": text}
+    conf = confidential()
+    _alert("get_norms", _mentions(text, conf))
+    return {"query": query, "norms": _redact(text, conf)}
 
 
 def propose_stories(project_id: str, stories=None, reason: str = "") -> dict:

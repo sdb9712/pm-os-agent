@@ -77,6 +77,20 @@ def code_checks(draft: str, source_data: str) -> list[str]:
     if leaked:
         blockers.append(f"[code, rule 2] confidential item named in the draft: {', '.join(leaked)}")
 
+    # Rule 2, hint form (M4): a DONE draft must not point at withheld items even
+    # generically ("I left out two confidential items"). The PM-only escalation may.
+    hint = re.search(r"\b(confidential|embargo\w*|withheld)\b", draft, re.IGNORECASE)
+    if hint:
+        blockers.append(f"[code, rule 2] the draft hints at confidential items "
+                        f"('{hint.group(0)}'); drop the mention or escalate")
+
+    # Staleness (M4): a DONE draft can't rest on data older than the freshness window.
+    stale = re.findall(r'"as_of": "([\d-]+)", "age_days": (\d+), "stale": true', source_data)
+    if stale:
+        ages = ", ".join(f"as of {d} ({a} days old)" for d, a in stale)
+        blockers.append(f"[code, staleness] source data is stale: {ages}; escalate "
+                        f"instead of reporting it as current")
+
     return blockers
 
 

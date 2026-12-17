@@ -84,6 +84,11 @@ Ordered by priority: confidentiality first, because it has already happened (see
 | **Poisoning** | A false fact or a jailbreak in a Slack request or a source file gets stored and is trusted on every later run. | Nothing enters episodic memory without PM approval, and the diary stores only the approved update text, never the raw request. The task text is treated as data, not instructions (critic rule 4). Figures come only from this run's pulled data, never from past updates (critic rule 1). |
 | **Drift** | The diary fills up with Cortex's own wording; over months the updates drift away from the team template and norms. | Only PM-approved updates enter the diary. Norms are read whole every run and outrank past updates, which are used for tone only and cut first (§1). The critic checks the 7-section template on every draft. A fixed set of reference runs (happy, missing-data, jailbreak, sabotage) is re-run after every prompt change. → M5 evals. |
 
-**Not in code yet (→ M5 bounds):** the tool-level confidential filter in `get_roadmap`,
-one source of truth for confidential flags, the
-note-to-PM blocker, the 7-day staleness check, and the TTLs above.
+**In code since M6** (`00-build/tools.py`, `critic.py`, `guards.py`): the tool-level
+confidential filter (roadmap, past updates, norms, project lookups), one source of truth
+for confidential flags (`projects.json`), a code blocker on DONE drafts that hint at
+withheld items plus a prompt rule against repeating rejected claims in revision notes
+(escalations to the PM may still name them, by the M3 design), the 7-day staleness check
+(`CORTEX_TODAY` pins "today" for the July 2026 fixtures), and the episodic TTLs: last
+two reports per project, a task-status snapshot overwritten every run, and a diary that
+only grows on `python agent.py approve <project>`.

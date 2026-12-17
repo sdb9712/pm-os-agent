@@ -22,3 +22,6 @@ __pycache__/
 /runs/
 # Cortex draft output (status updates it drafts locally, never posted)
 00-build/run-output/
+# Cortex runtime state (per-project reports, diary, story queue) and kill-switch flag
+00-build/state/
+00-build/CORTEX_DISABLED
