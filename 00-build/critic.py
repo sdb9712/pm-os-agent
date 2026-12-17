@@ -60,6 +60,11 @@ def code_checks(draft: str, source_data: str) -> list[str]:
         else:
             pos = found + len(name)
 
+    # HITL checkpoint (M5): open questions for the PM in a separate block after the
+    # seven sections ("No open questions" if none). Missing = blocker.
+    if lower.find("for the pm", pos) == -1:
+        blockers.append("[code, HITL] the 'For the PM' block is missing after Task statuses")
+
     # Rule 1: every #ID in the draft exists in the source data.
     known = set(re.findall(r"#\d+", source_data))
     unknown = sorted(set(re.findall(r"#\d+", draft)) - known)

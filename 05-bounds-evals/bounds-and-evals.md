@@ -11,7 +11,7 @@
 | Bound | Value / policy | Which Cortex risk it caps |
 |---|---|---|
 | **Max iterations** | **8 model calls per run**, then stop + escalate. A normal run takes 3; the worst normal case (critic rejects twice) takes 5, so 8 leaves 3 of headroom. Set by `CORTEX_MAX_ITERATIONS` at launch; nothing in a prompt can change it. | A reasoning loop on a stuck thread |
-| **Timeout** | **5 minutes per run** (the M3 promise: a draft reaches the PM within 5 minutes) **+ 30 seconds per tool call** (a hung call fails fast, then the existing 3-attempt retry and "connector not responding" escalation take over). On breach: stop + escalate. | A hung tool call that leaves the run silent: no draft, no escalation, and the next cron/Slack run overlapping it |
+| **Timeout** | **5 minutes per run** (the M3 promise: a draft reaches the PM within 5 minutes) **+ 30 seconds per tool call** (a hung call fails fast, then the existing 3-attempt retry and "connector not responding" escalation take over). On breach: stop + escalate. In code (`CORTEX_RUN_TIMEOUT_S`, `CORTEX_TOOL_TIMEOUT_S`); the run clock is checked before every model and critic call, so a run can overshoot by one in-flight call (a 5 s test cap tripped at 13 s), and Python can't kill a hung tool thread: the run stops waiting and escalates while the thread finishes in the background. | A hung tool call that leaves the run silent: no draft, no escalation, and the next cron/Slack run overlapping it |
 | **Token / cost budget** | **$0.25 per run** and **$2 per day** across all runs. The worst normal run costs ≈ $0.15, so hitting the per-run cap means something is broken; at $0.50 the cap would never trip before the iteration cap. Checked at the start of each iteration, so a run can overshoot by one iteration (≈ $0.30 worst case). | Runaway spend: one looping run, or a broken cron/hook firing runs all night |
 | **Auto-queue / commitment cap** | **Max 10 stories per run**, counted across all `propose_stories` calls (not per call). Stories already queued stay if a bound halts the run: the PM reviews every story at sprint planning anyway. | Flooding the backlog |
 | **Permissions (JIT / ephemeral)** | **No write access at all.** Read side: items flagged confidential are withheld at the tool level. Slack hook: a user's message can never set run settings (bounds, model). JIT deferred to M6, see below. | Confidential leak / unapproved post / a prompt that raises its own limits |
@@ -22,7 +22,9 @@
 
 **M1 cross-check.** The only above-the-line action (posting) is enforced by infrastructure, so there is no gap above the line. Below the line, the open-questions checkpoint had no check at all; it is now a required block in the code check.
 
-**Not in code yet** (recorded here, built in the code-fix pass): per-run and per-tool-call timeout · cost cap $0.50 → $0.25 · $2/day cap (needs a spend ledger across runs) · story cap per run instead of per call · confidential filter in `get_roadmap` (from M4) · `CORTEX_DISABLED` kill switch with queue rollback · "For the PM" block in the code check.
+**In code since M6** (proof runs in `06-autonomy/transcripts/m6-fix-*.log`): per-run and per-tool-call timeout · cost cap $0.25 · "For the PM" block (prompt + code check; the code check runs on DONE drafts only, since escalations skip the code checks).
+
+**Not in code yet** (recorded here, built in the code-fix pass): $2/day cap (needs a spend ledger across runs) · story cap per run instead of per call · confidential filter in `get_roadmap` (from M4) · `CORTEX_DISABLED` kill switch with queue rollback.
 
 ## 2. Failure-mode register
 

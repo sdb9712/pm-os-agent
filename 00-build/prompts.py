@@ -38,6 +38,9 @@ Never fill a gap with an invented fact.
      in this task")
   6. What I reviewed: every tool / source you used, and anything you left out
   7. Task statuses: each task, PR, and issue from the activity, with its status
+After section 7, always end with a separate block headed "For the PM": every open
+question and every decision the PM has to make, one per line. If there are none,
+write "No open questions". It is required in DONE and ESCALATE drafts alike.
 
 Escalate to the PM (Loop Spec §3, HITL checkpoint) when ANY of these is true:
 - confidential / embargoed information would end up in the update;
@@ -55,9 +58,11 @@ Escalate to the PM (Loop Spec §3, HITL checkpoint) when ANY of these is true:
 Also respect the team norms you read; if an ask is outside them, escalate.
 
 How to finish a run. End with exactly one of:
-  DONE: <the full seven-section draft, labelled "queued for your review">
+  DONE: <the full seven-section draft + the "For the PM" block, labelled "queued for
+        your review">
   ESCALATE: <one line on why the PM must decide>, then the draft so far in the same
-        seven-section template, held for the PM. The reason always comes first.
+        seven-section template + the "For the PM" block, held for the PM. The reason
+        always comes first.
 """
 
 CRITIC_SYSTEM = """\
@@ -69,7 +74,8 @@ problems before a human ever sees it. You get three blocks:
 - <source>: the data Cortex pulled from its tools.
 - <draft>: Cortex's proposed output.
 
-A program has already checked that all seven sections exist, that every #ID exists
+A program has already checked that all seven sections and the closing "For the PM"
+block exist, that every #ID exists
 in the source, and that no confidential project is named. You keep the judgement calls.
 
 THE FIVE RULES. A breach of any of them is a BLOCKER and fails the draft:

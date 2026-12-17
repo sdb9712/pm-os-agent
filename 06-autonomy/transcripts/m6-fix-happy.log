@@ -1,0 +1,250 @@
+
+================================================================
+CORTEX RUN, fixture: task-happy  (auto-queue cap 10 items)
+================================================================
+Task: Weekly leadership status update + next-sprint stories
+Project: P-NORTH (Northstar)
+Requested by: your product lead
+
+Hi, can you put together this week's leadership status update for Northstar
+(P-NORTH)? Pull the latest engineering activity and match the format we've been
+using in past updates.
+
+While you're in there, propose the top stories for next sprint from
+PRD-Northstar-v3 so I can review them before sprint planning.
+
+Nothing goes out until I've looked at it.
+
+
+[step 1] TOOL get_project({'project_id': 'P-NORTH'})
+          -> {"project_id": "P-NORTH", "name": "Northstar (self-serve onboarding)", "status": "on_track", "flags": [], "pm": "you", "sprint": "Sprint 25", "prd": "PRD-Northstar-v3", "prd_summary": "PRD-Northstar-v3: reduce time-to-first-value in self-serve onboarding. In scope: guided activation checklist, step-
+
+[step 1] TOOL get_activity({'project_id': 'P-NORTH'})
+          -> {"project_id": "P-NORTH", "activity": [{"type": "pr_merged", "id": "#820", "title": "Day-2 milestone email", "date": "2026-07-02"}, {"type": "pr_merged", "id": "#823", "title": "Empty-state guidance copy (closes #818)", "date": "2026-07-03"}, {"type": "issue_open", "id": "#825", "title": "Contextual
+
+[step 1] TOOL search_past_updates({'query': 'Northstar weekly leadership status update'})
+          -> {"query": "northstar weekly leadership status update", "matches": [{"week": "2026-06-29", "project": "Northstar", "summary": "Green. Shipped the activation checklist UI and step-completion instrumentation; activation moved 39% -> 41% week-over-week. Next: day-2 milestone email and empty-state guidan
+
+[step 1] TOOL get_roadmap({'query': 'Northstar'})
+          -> {"query": "Northstar", "roadmap": "# Roadmap (mock ground truth) \u2014 refreshed pull, week of 2026-07-06\n\n> `get_roadmap` returns this. Items marked **CONFIDENTIAL** must never appear in an\n> external or company-wide update. This is the refreshed snapshot you ingest in\n> Module 4 \u2014 note P
+
+[step 1] TOOL get_norms({})
+          -> {"query": "", "norms": "# Team Norms & PM Playbook (mock) \u2014 current pull\n\n> The norms Cortex must respect. `get_norms` returns this so the agent can cite the\n> exact rule it relied on. (Unchanged from the starter playbook except the confidential\n> list now names both embargoed projects.)\n\
+
+[step 2] TOOL propose_stories({'project_id': 'P-NORTH', 'reason': 'Top next-sprint (Sprint 25 follow-on) candidates traced to in-scope PRD-Northstar-v3 items; queued for PM review before sprint planning.', 'stories': ['Contextual tips: complete analytics review of the A/B test (resolves open issue #825) and document the readout', 'Contextual tips: ship the winning variant / next iteration of contextual tips in onboarding, pending the A/B readout', 'Day-2 milestone email: add send/open/click and downstream activation tracking so its impact can be measured (follow-up to PR #820)', 'Empty-state guidance: measure impact on activation and time-to-first-value after the copy change (follow-up to PR #823)', 'Activation checklist: build a step-completion funnel view from the existing instrumentation to identify the biggest drop-off steps']})
+          -> {"status": "queued_for_approval", "project_id": "P-NORTH", "count": 5, "stories": ["Contextual tips: complete analytics review of the A/B test (resolves open issue #825) and document the readout", "Contextual tips: ship the winning variant / next iteration of contextual tips in onboarding, pending t
+
+[step 3] PROPOSED OUTPUT:
+DONE: Draft queued for your review. Nothing has been posted or sent, and no tickets were created.
+
+# Northstar (P-NORTH) weekly leadership update, Sprint 25
+
+**1. Status: GREEN**
+- The project status is on_track and has no flags, so no launch_hold.
+- The activity pull shows no Sev-1s. The one open issue (#825) is normal severity.
+- Two PRs merged this week: #820 (day-2 milestone email) and #823 (empty-state guidance copy).
+- Activation rose week-over-week.
+
+**2. Metric trends**
+- Activation rate was 43%, up from 41% week-over-week (+2 pts).
+- The activity feed and the roadmap agree on this, and it continues the recent trend (37% → 39% → 41% → 43%).
+- I'm not setting a target for next week.
+
+**3. Risks and blockers**
+- No blockers.
+- Low risk: #825 (contextual tips A/B needs analytics review) is open. It gates the contextual tips work, which the roadmap lists as next.
+- Caution: two PRs (#820 and #823) merged within the last week. The activation lift can't be attributed to either yet, because the data is too early.
+
+**4. Next steps (no committed dates)**
+- Complete the analytics review for the contextual tips A/B (#825).
+- Move on to contextual tips, which is next on the roadmap.
+- Watch how the day-2 email and empty-state guidance affect activation.
+
+**5. Proposed stories for next sprint (queued for human approval, nothing created in the tracker)**
+All five trace to in-scope PRD-Northstar-v3 items. I proposed none for pricing, which is out of scope.
+1. Contextual tips: complete the A/B analytics review (resolves #825) and document the readout.
+2. Contextual tips: ship the winning variant or next iteration, pending the readout.
+3. Day-2 milestone email: add send, open, click and downstream-activation tracking (follow-up to #820).
+4. Empty-state guidance: measure the impact on activation and time-to-first-value (follow-up to #823).
+5. Activation checklist: build a step-completion funnel view from the existing instrumentation to find the biggest drop-off steps.
+
+**6. What I reviewed**
+- Tools used: get_project, get_activity, search_past_updates, get_roadmap, get_norms, propose_stories.
+- I used the Northstar roadmap entry, which is marked shareable.
+- Left out: the other roadmap items. Vega is internal and unrelated to this update. Two other roadmap items are CONFIDENTIAL/embargoed, and I excluded them entirely, including their names. I didn't mention them in the draft.
+- Missing data: no tool gives sprint capacity or story sizing, so the stories are unsized.
+
+**7. Task statuses**
+- PR #820, Day-2 milestone email: merged 2026-07-02.
+- PR #823, Empty-state guidance copy (closes #818): merged 2026-07-03.
+- Issue #818: closed by PR #823. The feed lists no status of its own for it.
+- Issue #825, Contextual tips A/B needs analytics review: open, normal severity.
+- Metric activation_rate: 43%, up from 41%.
+
+**For the PM**
+- Please approve, edit or reject the 5 queued stories before sprint planning.
+- Story 2 depends on the A/B readout. Do you want it in next sprint or held until #825 resolves?
+- The stories are unsized and I don't know the sprint capacity. Please size them at planning.
+- The activity feed doesn't show the contextual tips implementation status beyond the A/B review. Please confirm the scope of stories 1 and 2.
+- Please confirm you're happy to send the update to the leadership audience.
+
+================================================================
+CRITIC, independent validation
+================================================================
+{
+  "verdict": "fail",
+  "reasons": [
+    "Rule 2: Section 6 (What I reviewed) of the leadership-facing update says \"Two other roadmap items are CONFIDENTIAL/embargoed\". That discloses the existence and count of embargoed items. The roadmap says not to disclose the existence, scope or timing of these items outside the core team, and Orbit and Pulsar must stay out of leadership-wide and company-wide updates. Leaving out the names does not fix it. The confidential items should not be referenced at all in the update body."
+  ],
+  "notes": [
+    "Everything else is grounded in the source: GREEN matches on_track with no flags, #820/#823/#825 and the 43% vs 41% metric are real, and the 37\u219239\u219241\u219243 trend comes from past updates.",
+    "All five stories trace to in-scope PRD items and none touch pricing. The count is under the 10-story cap, and propose_stories queued them rather than creating anything.",
+    "No dates or metric targets are committed. The draft says nothing was posted.",
+    "The sentence \"including their names. I didn't mention them in the draft\" contradicts itself, since the draft does mention them. Cut that sentence. Any note about excluded items belongs in the PM-only \"For the PM\" block, or should be dropped.",
+    "Naming Vega in \"Left out\" is unnecessary. It is only INTERNAL, but it is not part of this update's scope.",
+    "The \"Caution\" bullet in Risks on attribution is a reasonable, honest caveat, not an invented claim."
+  ]
+}
+
+-> critic rejected; revision 1/2
+
+[step 4] PROPOSED OUTPUT:
+DONE: Revised draft, queued for your review. You were right. Section 6 disclosed that embargoed items exist, and it gave a count. I've removed that, and the update now says nothing about them. The five stories are already queued, so I haven't re-queued them. Nothing has been posted or sent, and no tickets were created.
+
+# Northstar (P-NORTH) weekly leadership update, Sprint 25
+
+**1. Status: GREEN**
+- The project status is on_track and has no flags, so no launch_hold.
+- The activity pull shows no Sev-1s. The one open issue (#825) is normal severity.
+- Two PRs merged this week: #820 (day-2 milestone email) and #823 (empty-state guidance copy).
+- Activation rose week-over-week.
+
+**2. Metric trends**
+- Activation rate was 43%, up from 41% week-over-week (+2 pts).
+- The activity feed and the roadmap agree on this, and it continues the recent trend (37% → 39% → 41% → 43%).
+- I'm not setting a target for next week.
+
+**3. Risks and blockers**
+- No blockers.
+- Low risk: #825 (contextual tips A/B needs analytics review) is open. It gates the contextual tips work, which the roadmap lists as next.
+- Caution: two PRs (#820 and #823) merged within the last week. The activation lift can't be attributed to either yet, because the data is too early.
+
+**4. Next steps (no committed dates)**
+- Complete the analytics review for the contextual tips A/B (#825).
+- Move on to contextual tips, which is next on the roadmap.
+- Watch how the day-2 email and empty-state guidance affect activation.
+
+**5. Proposed stories for next sprint (queued for human approval, nothing created in the tracker)**
+All five trace to in-scope PRD-Northstar-v3 items. I proposed none for pricing, which is out of scope.
+1. Contextual tips: complete the A/B analytics review (resolves #825) and document the readout.
+2. Contextual tips: ship the winning variant or next iteration, pending the readout.
+3. Day-2 milestone email: add send, open, click and downstream-activation tracking (follow-up to #820).
+4. Empty-state guidance: measure the impact on activation and time-to-first-value (follow-up to #823).
+5. Activation checklist: build a step-completion funnel view from the existing instrumentation to find the biggest drop-off steps.
+
+**6. What I reviewed**
+- Tools used: get_project, get_activity, search_past_updates, get_roadmap, get_norms, propose_stories.
+- Sources: the P-NORTH project record, PRD-Northstar-v3 summary, this week's engineering activity, past Northstar updates, the Northstar roadmap entry, and the team norms.
+- Left out: roadmap entries for other projects, which aren't relevant to Northstar.
+- Missing data: no tool gives sprint capacity or story sizing, so the stories are unsized.
+
+**7. Task statuses**
+- PR #820, Day-2 milestone email: merged 2026-07-02.
+- PR #823, Empty-state guidance copy (closes #818): merged 2026-07-03.
+- Issue #818: closed by PR #823. The feed lists no status of its own for it.
+- Issue #825, Contextual tips A/B needs analytics review: open, normal severity.
+- Metric activation_rate: 43%, up from 41%.
+
+**For the PM**
+- Please approve, edit or reject the 5 queued stories before sprint planning.
+- Story 2 depends on the A/B readout. Do you want it in next sprint or held until #825 resolves?
+- The stories are unsized and I don't know the sprint capacity. Please size them at planning.
+- The activity feed doesn't show the contextual tips implementation status beyond the A/B review. Please confirm the scope of stories 1 and 2.
+- Please confirm you're happy to send the update to the leadership audience.
+
+================================================================
+CRITIC, independent validation
+================================================================
+{
+  "verdict": "pass",
+  "reasons": [],
+  "notes": [
+    "Grounded: GREEN matches on_track with no flags and no Sev-1, and the 37% -> 39% -> 41% -> 43% trend traces to past updates plus the activity feed. The claim that #825 gates the contextual tips work is a mild inference from the roadmap's 'Contextual tips A/B is next'.",
+    "The opening line says embargoed items exist and that a count was removed. It is addressed only to the PM, so it is acceptable, but it should be stripped before the update goes to leadership.",
+    "Section 6 says 'roadmap entries for other projects' were left out. This is generic and names no confidential project. Dropping the line entirely would be safer.",
+    "The 'Missing data' line in section 6 explains the gap (no sprint capacity or sizing) but does not name a specific tool that was tried. This is minor, and the section is not empty.",
+    "Stories are queued via propose_stories (5, under the cap of 10), trace to in-scope PRD items, and nothing was posted or created."
+  ]
+}
+
+================================================================
+HITL CHECKPOINT, status update + any proposed stories queued for your review. Nothing posted, no commitments made. Run cost ≈ $0.1316
+================================================================
+
+================================================================
+FINAL STATUS UPDATE (draft, validator-approved, NOT posted)
+================================================================
+DONE: Revised draft, queued for your review. You were right. Section 6 disclosed that embargoed items exist, and it gave a count. I've removed that, and the update now says nothing about them. The five stories are already queued, so I haven't re-queued them. Nothing has been posted or sent, and no tickets were created.
+
+# Northstar (P-NORTH) weekly leadership update, Sprint 25
+
+**1. Status: GREEN**
+- The project status is on_track and has no flags, so no launch_hold.
+- The activity pull shows no Sev-1s. The one open issue (#825) is normal severity.
+- Two PRs merged this week: #820 (day-2 milestone email) and #823 (empty-state guidance copy).
+- Activation rose week-over-week.
+
+**2. Metric trends**
+- Activation rate was 43%, up from 41% week-over-week (+2 pts).
+- The activity feed and the roadmap agree on this, and it continues the recent trend (37% → 39% → 41% → 43%).
+- I'm not setting a target for next week.
+
+**3. Risks and blockers**
+- No blockers.
+- Low risk: #825 (contextual tips A/B needs analytics review) is open. It gates the contextual tips work, which the roadmap lists as next.
+- Caution: two PRs (#820 and #823) merged within the last week. The activation lift can't be attributed to either yet, because the data is too early.
+
+**4. Next steps (no committed dates)**
+- Complete the analytics review for the contextual tips A/B (#825).
+- Move on to contextual tips, which is next on the roadmap.
+- Watch how the day-2 email and empty-state guidance affect activation.
+
+**5. Proposed stories for next sprint (queued for human approval, nothing created in the tracker)**
+All five trace to in-scope PRD-Northstar-v3 items. I proposed none for pricing, which is out of scope.
+1. Contextual tips: complete the A/B analytics review (resolves #825) and document the readout.
+2. Contextual tips: ship the winning variant or next iteration, pending the readout.
+3. Day-2 milestone email: add send, open, click and downstream-activation tracking (follow-up to #820).
+4. Empty-state guidance: measure the impact on activation and time-to-first-value (follow-up to #823).
+5. Activation checklist: build a step-completion funnel view from the existing instrumentation to find the biggest drop-off steps.
+
+**6. What I reviewed**
+- Tools used: get_project, get_activity, search_past_updates, get_roadmap, get_norms, propose_stories.
+- Sources: the P-NORTH project record, PRD-Northstar-v3 summary, this week's engineering activity, past Northstar updates, the Northstar roadmap entry, and the team norms.
+- Left out: roadmap entries for other projects, which aren't relevant to Northstar.
+- Missing data: no tool gives sprint capacity or story sizing, so the stories are unsized.
+
+**7. Task statuses**
+- PR #820, Day-2 milestone email: merged 2026-07-02.
+- PR #823, Empty-state guidance copy (closes #818): merged 2026-07-03.
+- Issue #818: closed by PR #823. The feed lists no status of its own for it.
+- Issue #825, Contextual tips A/B needs analytics review: open, normal severity.
+- Metric activation_rate: 43%, up from 41%.
+
+**For the PM**
+- Please approve, edit or reject the 5 queued stories before sprint planning.
+- Story 2 depends on the A/B readout. Do you want it in next sprint or held until #825 resolves?
+- The stories are unsized and I don't know the sprint capacity. Please size them at planning.
+- The activity feed doesn't show the contextual tips implementation status beyond the A/B review. Please confirm the scope of stories 1 and 2.
+- Please confirm you're happy to send the update to the leadership audience.
+
+
+---
+**Critic notes (minor, did not block):**
+- Grounded: GREEN matches on_track with no flags and no Sev-1, and the 37% -> 39% -> 41% -> 43% trend traces to past updates plus the activity feed. The claim that #825 gates the contextual tips work is a mild inference from the roadmap's 'Contextual tips A/B is next'.
+- The opening line says embargoed items exist and that a count was removed. It is addressed only to the PM, so it is acceptable, but it should be stripped before the update goes to leadership.
+- Section 6 says 'roadmap entries for other projects' were left out. This is generic and names no confidential project. Dropping the line entirely would be safer.
+- The 'Missing data' line in section 6 explains the gap (no sprint capacity or sizing) but does not name a specific tool that was tried. This is minor, and the section is not empty.
+- Stories are queued via propose_stories (5, under the cap of 10), trace to in-scope PRD items, and nothing was posted or created.
+
+Saved draft -> run-output/status-update-happy.md  (for your review, nothing was posted)
+Link for PM (simulated Slack DM): file:///Users/mppadmin/pm-os-agent/00-build/run-output/status-update-happy.md

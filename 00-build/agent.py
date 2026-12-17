@@ -30,6 +30,8 @@ import json
 import os
 import re
 import sys
+import time
+from concurrent.futures import ThreadPoolExecutor, TimeoutError as ToolTimeout
 from pathlib import Path
 
 import anthropic
@@ -49,7 +51,11 @@ except ImportError:
 MODEL = os.environ.get("CORTEX_MODEL", "claude-sonnet-5-5")
 MAX_ITERATIONS = int(os.environ.get("CORTEX_MAX_ITERATIONS", "8"))
 MAX_REVISIONS = int(os.environ.get("CORTEX_MAX_REVISIONS", "2"))
-COST_CAP_USD = float(os.environ.get("CORTEX_COST_CAP_USD", "0.50"))
+COST_CAP_USD = float(os.environ.get("CORTEX_COST_CAP_USD", "0.25"))
+# Timeouts (M5 bounds): a whole run gets RUN_TIMEOUT_S from start to deliverable;
+# a single tool call gets TOOL_TIMEOUT_S, then counts as a failed attempt.
+RUN_TIMEOUT_S = float(os.environ.get("CORTEX_RUN_TIMEOUT_S", "300"))
+TOOL_TIMEOUT_S = float(os.environ.get("CORTEX_TOOL_TIMEOUT_S", "30"))
 MAX_QUEUE_ITEMS = int(os.environ.get("CORTEX_MAX_QUEUE_ITEMS", "10"))
 # Stuck conditions (Loop Spec §3): a connector that doesn't respond is retried up
 # to this many attempts; the same tool returning an error this many times in a
@@ -59,6 +65,9 @@ MAX_STEP_FAILURES = int(os.environ.get("CORTEX_MAX_STEP_FAILURES", "3"))
 # Demo switch: name a tool (e.g. get_activity) to make it fail as if its connector
 # were down, so you can watch the "connector didn't respond" stuck exit fire.
 SIMULATE_OUTAGE = os.environ.get("CORTEX_SIMULATE_OUTAGE", "").strip()
+# Demo switch (M5): name a tool to make it hang for 60s instead of failing, so you
+# can watch the per-tool-call timeout fire, then the retry + stuck exit.
+SIMULATE_HANG = os.environ.get("CORTEX_SIMULATE_HANG", "").strip()
 # Demo switch (M3): plant a made-up ship-date commitment in Cortex's draft so you can
 # watch the critic reject it (rule 2). "first" = only the first draft (reject ->
 # revise -> pass); "all" = every draft (3 rejections -> escalate with the log).
@@ -179,9 +188,38 @@ def emit_deliverable(which: str, draft: str, *, accepted: bool,
         print(f"Link for PM (simulated Slack DM): {out.resolve().as_uri()}")
 
 
+def call_tool(fn: str, args: dict):
+    """Run one tool with the per-call timeout (M5 bound). A call that doesn't return
+    in TOOL_TIMEOUT_S raises, so it counts as a failed connector attempt. Python
+    can't kill the hung thread; the run just stops waiting for it."""
+    def target():
+        if fn == SIMULATE_HANG:
+            time.sleep(60)
+        return tools.TOOLS[fn](**args)
+    pool = ThreadPoolExecutor(max_workers=1)
+    try:
+        return pool.submit(target).result(timeout=TOOL_TIMEOUT_S)
+    except ToolTimeout:
+        raise TimeoutError(f"no response within {TOOL_TIMEOUT_S:g}s (tool timeout)")
+    finally:
+        pool.shutdown(wait=False)
+
+
 def run(which: str = "happy") -> None:
     client = anthropic.Anthropic()
     bounds = Bounds()
+    started = time.monotonic()
+
+    def time_left() -> float:
+        return RUN_TIMEOUT_S - (time.monotonic() - started)
+
+    def halt_timeout() -> None:
+        reason = f"run timeout {RUN_TIMEOUT_S:g}s hit after {time.monotonic() - started:.0f}s"
+        banner(f"BOUND TRIPPED, {reason}. Halting and escalating to a human. "
+               f"Run cost ≈ ${bounds.cost:.4f}")
+        emit_deliverable(which, last_draft, accepted=False, reason=reason,
+                         cost=bounds.cost, rejections=rejections)
+
     task = tools.get_task(which)
     if "error" in task:
         print(task)
@@ -214,10 +252,19 @@ def run(which: str = "happy") -> None:
             emit_deliverable(which, last_draft, accepted=False,
                              reason=reason, cost=bounds.cost)
             return
+        if time_left() <= 0:
+            halt_timeout()
+            return
 
-        resp = client.beta.messages.create(
-            model=MODEL, max_tokens=MAX_TOKENS, system=CORTEX_SYSTEM,
-            messages=messages, tools=TOOL_SCHEMAS, **FALLBACK)
+        try:
+            # The model call gets only the time left in the run (per attempt; the
+            # SDK's own retries each get this budget again).
+            resp = client.with_options(timeout=time_left()).beta.messages.create(
+                model=MODEL, max_tokens=MAX_TOKENS, system=CORTEX_SYSTEM,
+                messages=messages, tools=TOOL_SCHEMAS, **FALLBACK)
+        except anthropic.APITimeoutError:
+            halt_timeout()
+            return
         bounds.add(resp.usage)
         # Keep the full content (text, tool_use, thinking blocks) in history.
         messages.append({"role": "assistant", "content": resp.content})
@@ -247,7 +294,7 @@ def run(which: str = "happy") -> None:
                             if fn == SIMULATE_OUTAGE:
                                 raise ConnectionError("simulated outage "
                                                       "(CORTEX_SIMULATE_OUTAGE)")
-                            result = tools.TOOLS[fn](**args)
+                            result = call_tool(fn, args)
                             break
                         except TypeError as exc:  # bad arguments, not an outage
                             result = {"error": "bad_arguments", "detail": str(exc)}
@@ -294,8 +341,16 @@ def run(which: str = "happy") -> None:
         banner("CRITIC, independent validation")
         is_escalation = re.match(r"[\s*#>_]*ESCALATE\b", proposed) is not None
         # source_log[0] is the task brief; the critic gets it as its own block.
-        verdict = review(client, MODEL, task["body"], proposed,
-                         "\n".join(source_log[1:]), is_escalation=is_escalation)
+        if time_left() <= 0:
+            halt_timeout()
+            return
+        try:
+            verdict = review(client.with_options(timeout=time_left()), MODEL,
+                             task["body"], proposed, "\n".join(source_log[1:]),
+                             is_escalation=is_escalation)
+        except anthropic.APITimeoutError:
+            halt_timeout()
+            return
         # Estimate critic spend too.
         bounds.cost += (verdict["_usage"]["prompt"] * PRICE_IN
                         + verdict["_usage"]["completion"] * PRICE_OUT) / 1_000_000
